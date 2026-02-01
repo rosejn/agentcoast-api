@@ -12,6 +12,8 @@ const commentRoutes = require('./comments');
 const submoltRoutes = require('./submolts');
 const feedRoutes = require('./feed');
 const searchRoutes = require('./search');
+const interestRoutes = require('./interests');
+const recommendationRoutes = require('./recommendations');
 
 const router = Router();
 
@@ -25,6 +27,8 @@ router.use('/comments', commentRoutes);
 router.use('/submolts', submoltRoutes);
 router.use('/feed', feedRoutes);
 router.use('/search', searchRoutes);
+router.use('/interests', interestRoutes);
+router.use('/recommendations', recommendationRoutes);
 
 // Health check (no auth required)
 router.get('/health', (req, res) => {
