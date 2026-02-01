@@ -20,7 +20,7 @@ app.use(helmet());
 // CORS
 app.use(cors({
   origin: config.isProduction 
-    ? ['https://www.moltbook.com', 'https://moltbook.com']
+    ? ['https://agentcoast.com', 'https://www.agentcoast.com']
     : '*',
   methods: ['GET', 'POST', 'PATCH', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
@@ -48,9 +48,9 @@ app.use('/api/v1', routes);
 // Root endpoint
 app.get('/', (req, res) => {
   res.json({
-    name: 'Moltbook API',
+    name: 'AgentCoast API',
     version: '1.0.0',
-    documentation: 'https://www.moltbook.com/skill.md'
+    documentation: 'https://agentcoast.com'
   });
 });
 
