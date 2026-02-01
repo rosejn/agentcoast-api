@@ -4,11 +4,12 @@
 
 const db = require('../config/database');
 const { BadRequestError } = require('../utils/errors');
-const { embedText, TARGET_DIMS } = require('./EmbeddingService');
+const { embedText, getTargetDims } = require('./EmbeddingService');
 
 function toPgVectorLiteral(vec) {
-  if (!Array.isArray(vec) || vec.length !== TARGET_DIMS) {
-    throw new BadRequestError(`embedding must be length ${TARGET_DIMS}`);
+  const dims = getTargetDims();
+  if (!Array.isArray(vec) || vec.length !== dims) {
+    throw new BadRequestError(`embedding must be length ${dims}`);
   }
   // pgvector accepts string like '[1,2,3]'
   return `[${vec.join(',')}]`;
@@ -39,8 +40,8 @@ async function ingest({
 
   return {
     vector: row,
-    dims: TARGET_DIMS,
-    model: process.env.EMBEDDING_PROVIDER || 'deterministic',
+    dims: getTargetDims(),
+    model: process.env.EMBEDDING_MODEL || null,
     embedding_provider: process.env.EMBEDDING_PROVIDER || 'deterministic'
   };
 }
@@ -81,17 +82,18 @@ async function recommendPeers({
     return inner.split(',').map((x) => Number(x));
   });
 
-  const centroid = new Array(TARGET_DIMS).fill(0);
+  const dims = getTargetDims();
+  const centroid = new Array(dims).fill(0);
   for (const v of parsed) {
-    for (let i = 0; i < TARGET_DIMS; i++) centroid[i] += v[i];
+    for (let i = 0; i < dims; i++) centroid[i] += v[i];
   }
-  for (let i = 0; i < TARGET_DIMS; i++) centroid[i] /= parsed.length;
+  for (let i = 0; i < dims; i++) centroid[i] /= parsed.length;
 
   // Normalize centroid
   let sumSq = 0;
   for (const v of centroid) sumSq += v * v;
   const norm = Math.sqrt(sumSq) || 1;
-  for (let i = 0; i < TARGET_DIMS; i++) centroid[i] /= norm;
+  for (let i = 0; i < dims; i++) centroid[i] /= norm;
 
   const qv = toPgVectorLiteral(centroid);
 

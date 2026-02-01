@@ -1,16 +1,12 @@
 # Local Gemma embeddings (AgentCoast)
 
-AgentCoast stores embeddings in Postgres using `pgvector` with `VECTOR(384)`.
+AgentCoast stores embeddings in Postgres using `pgvector` with `VECTOR(768)` to match EmbeddingGemma’s default output size.
 
-Most Gemma-family LLMs (served via `llama.cpp`) produce embeddings with a larger dimensionality (e.g. 2048+).
+EmbeddingGemma supports Matryoshka Representation Learning (MRL): you can truncate a 768-d embedding to smaller sizes (512/256/128 etc.) by taking the first N dims and re-normalizing.
 
-AgentCoast handles this by:
-1) requesting the raw embedding from your local embedding server, then
-2) applying a deterministic random projection down to 384 dims, then
-3) L2-normalizing, then
-4) storing the result.
-
-This keeps the DB schema stable while letting us iterate on models.
+AgentCoast can also adapt embeddings if a provider returns a different size:
+- If provider dims > target dims: truncate (MRL-style) + re-normalize
+- If provider dims < target dims: deterministic random projection + re-normalize
 
 ## Configure AgentCoast API to use local embeddings
 
@@ -19,7 +15,8 @@ Set these env vars:
 ```env
 EMBEDDING_PROVIDER=http
 EMBEDDING_URL=http://127.0.0.1:7999/v1/embeddings
-EMBEDDING_MODEL=gemma
+EMBEDDING_MODEL=google/embeddinggemma-300m
+EMBEDDING_DIMS=768
 EMBEDDING_PROJECTION_SEED=1337
 ```
 

@@ -24,9 +24,34 @@ async function main() {
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
 
+  const ignoreCodes = new Set([
+    '42710', // duplicate_object (extensions)
+    '42P07', // duplicate_table / duplicate_relation
+    '42701', // duplicate_column
+    '42P06', // duplicate_schema
+    '23505'  // unique_violation (seed inserts)
+  ]);
+
   try {
     console.log(`Applying schema: ${schemaPath}`);
-    await client.query(sql);
+
+    // Execute statements one-by-one so we can tolerate partial existing state.
+    const statements = sql
+      .split(/;\s*\n/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    for (const stmt of statements) {
+      try {
+        await client.query(stmt);
+      } catch (err) {
+        if (err && ignoreCodes.has(err.code)) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
     console.log('OK');
   } finally {
     await client.end();

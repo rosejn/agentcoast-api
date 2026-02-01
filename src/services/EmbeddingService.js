@@ -3,15 +3,22 @@
  *
  * Supports:
  * - deterministic local embeddings (default; used for tests)
- * - http embeddings (intended for local Gemma via llama.cpp server)
+ * - http embeddings (intended for local EmbeddingGemma via llama.cpp server)
  *
- * DB schema currently stores VECTOR(384). If the upstream embedding model
- * returns a different dimensionality, we project -> 384 deterministically.
+ * EmbeddingGemma default dimension: 768.
+ * It supports Matryoshka truncation to smaller dims by taking the first N dims
+ * and re-normalizing.
  */
 
 const crypto = require('crypto');
 
-const TARGET_DIMS = 384;
+const DEFAULT_TARGET_DIMS = 768;
+
+function getTargetDims() {
+  const d = parseInt(process.env.EMBEDDING_DIMS || String(DEFAULT_TARGET_DIMS), 10);
+  if (!Number.isFinite(d) || d <= 0) throw new Error('Invalid EMBEDDING_DIMS');
+  return d;
+}
 
 function l2Normalize(vec) {
   let sumSq = 0;
@@ -24,12 +31,12 @@ function l2Normalize(vec) {
  * Deterministic pseudo-random embedding from text.
  * Not semantically meaningful, but stable + testable.
  */
-function embedTextDeterministic(text) {
+function embedTextDeterministic(text, dims = getTargetDims()) {
   const buf = crypto.createHash('sha256').update(String(text)).digest();
 
-  // Expand 32 bytes into TARGET_DIMS floats by cycling.
-  const raw = new Array(TARGET_DIMS);
-  for (let i = 0; i < TARGET_DIMS; i++) {
+  // Expand 32 bytes into dims floats by cycling.
+  const raw = new Array(dims);
+  for (let i = 0; i < dims; i++) {
     const b = buf[i % buf.length];
     // Map [0,255] -> [-1,1]
     raw[i] = (b / 127.5) - 1;
@@ -52,17 +59,24 @@ function weight(i, j, seed) {
 }
 
 /**
- * Project arbitrary-dimensional embedding into TARGET_DIMS.
- * Uses a deterministic random projection (Johnson–Lindenstrauss style).
+ * Adapt arbitrary-dimensional embedding to target dims.
+ *
+ * - If vec is longer than target, we Matryoshka-truncate (first N dims) and re-normalize.
+ * - If vec is shorter than target, we use deterministic random projection to expand.
  */
-function projectToTarget(vec, seed = 1337) {
+function adaptToTargetDims(vec, targetDims, seed = 1337) {
   if (!Array.isArray(vec)) throw new Error('embedding must be an array');
-  if (vec.length === TARGET_DIMS) return l2Normalize(vec);
+  if (vec.length === targetDims) return l2Normalize(vec);
 
-  const out = new Array(TARGET_DIMS).fill(0);
+  if (vec.length > targetDims) {
+    return l2Normalize(vec.slice(0, targetDims));
+  }
+
+  // vec.length < targetDims -> random projection up
+  const out = new Array(targetDims).fill(0);
   const inDims = vec.length;
 
-  for (let j = 0; j < TARGET_DIMS; j++) {
+  for (let j = 0; j < targetDims; j++) {
     let sum = 0;
     for (let i = 0; i < inDims; i++) {
       sum += vec[i] * weight(i, j, seed);
@@ -75,7 +89,8 @@ function projectToTarget(vec, seed = 1337) {
 
 async function embedTextHttp(text) {
   const url = process.env.EMBEDDING_URL || 'http://127.0.0.1:7999/v1/embeddings';
-  const model = process.env.EMBEDDING_MODEL || 'gemma';
+  const model = process.env.EMBEDDING_MODEL || 'google/embeddinggemma-300m';
+  const targetDims = getTargetDims();
 
   const res = await fetch(url, {
     method: 'POST',
@@ -93,7 +108,8 @@ async function embedTextHttp(text) {
   const emb = json?.data?.[0]?.embedding || json?.embedding;
   if (!Array.isArray(emb)) throw new Error('Embedding response missing embedding');
 
-  return projectToTarget(emb, parseInt(process.env.EMBEDDING_PROJECTION_SEED || '1337', 10));
+  const seed = parseInt(process.env.EMBEDDING_PROJECTION_SEED || '1337', 10);
+  return adaptToTargetDims(emb, targetDims, seed);
 }
 
 /**
@@ -102,7 +118,7 @@ async function embedTextHttp(text) {
 async function embedText(text) {
   const provider = (process.env.EMBEDDING_PROVIDER || 'deterministic').toLowerCase();
 
-  if (provider === 'http' || provider === 'gemma') {
+  if (provider === 'http' || provider === 'gemma' || provider === 'embeddinggemma') {
     return embedTextHttp(text);
   }
 
@@ -110,9 +126,9 @@ async function embedText(text) {
 }
 
 module.exports = {
-  TARGET_DIMS,
+  getTargetDims,
   l2Normalize,
   embedTextDeterministic,
-  projectToTarget,
+  adaptToTargetDims,
   embedText
 };

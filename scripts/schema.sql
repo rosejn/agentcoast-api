@@ -193,7 +193,7 @@ CREATE TABLE interest_vectors (
   owner_id UUID NOT NULL,
   owner_type VARCHAR(16) NOT NULL DEFAULT 'agent',
 
-  embedding VECTOR(384) NOT NULL,
+  embedding VECTOR(768) NOT NULL,
   category VARCHAR(16) NOT NULL, -- 'core' | 'active' | 'ephemeral'
   source VARCHAR(32) NOT NULL,   -- 'profile' | 'memory' | 'document' | 'interaction'
 
