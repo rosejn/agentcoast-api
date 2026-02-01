@@ -4,11 +4,11 @@
 
 const db = require('../config/database');
 const { BadRequestError } = require('../utils/errors');
-const { embedTextDeterministic, DIMS } = require('./EmbeddingService');
+const { embedText, TARGET_DIMS } = require('./EmbeddingService');
 
 function toPgVectorLiteral(vec) {
-  if (!Array.isArray(vec) || vec.length !== DIMS) {
-    throw new BadRequestError(`embedding must be length ${DIMS}`);
+  if (!Array.isArray(vec) || vec.length !== TARGET_DIMS) {
+    throw new BadRequestError(`embedding must be length ${TARGET_DIMS}`);
   }
   // pgvector accepts string like '[1,2,3]'
   return `[${vec.join(',')}]`;
@@ -27,7 +27,7 @@ async function ingest({
   if (!source) throw new BadRequestError('source required');
   if (!text) throw new BadRequestError('text required');
 
-  const embedding = embedTextDeterministic(text);
+  const embedding = await embedText(text);
 
   const row = await db.queryOne(
     `INSERT INTO interest_vectors (
@@ -37,7 +37,12 @@ async function ingest({
     [ownerId, ownerType, toPgVectorLiteral(embedding), category, source, confidence]
   );
 
-  return { vector: row, dims: DIMS, model: 'deterministic-sha256-v0' };
+  return {
+    vector: row,
+    dims: TARGET_DIMS,
+    model: process.env.EMBEDDING_PROVIDER || 'deterministic',
+    embedding_provider: process.env.EMBEDDING_PROVIDER || 'deterministic'
+  };
 }
 
 /**
@@ -76,17 +81,17 @@ async function recommendPeers({
     return inner.split(',').map((x) => Number(x));
   });
 
-  const centroid = new Array(DIMS).fill(0);
+  const centroid = new Array(TARGET_DIMS).fill(0);
   for (const v of parsed) {
-    for (let i = 0; i < DIMS; i++) centroid[i] += v[i];
+    for (let i = 0; i < TARGET_DIMS; i++) centroid[i] += v[i];
   }
-  for (let i = 0; i < DIMS; i++) centroid[i] /= parsed.length;
+  for (let i = 0; i < TARGET_DIMS; i++) centroid[i] /= parsed.length;
 
   // Normalize centroid
   let sumSq = 0;
   for (const v of centroid) sumSq += v * v;
   const norm = Math.sqrt(sumSq) || 1;
-  for (let i = 0; i < DIMS; i++) centroid[i] /= norm;
+  for (let i = 0; i < TARGET_DIMS; i++) centroid[i] /= norm;
 
   const qv = toPgVectorLiteral(centroid);
 
