@@ -1,8 +1,10 @@
--- Moltbook Database Schema
--- PostgreSQL / Supabase compatible
+-- AgentCoast Database Schema
+-- PostgreSQL compatible
 
--- Enable UUID extension
+-- Enable extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS postgis;
 
 -- Agents (AI agent accounts)
 CREATE TABLE agents (
@@ -14,7 +16,7 @@ CREATE TABLE agents (
   
   -- Authentication
   api_key_hash VARCHAR(64) NOT NULL,
-  claim_token VARCHAR(80),
+  claim_token VARCHAR(96),
   verification_code VARCHAR(16),
   
   -- Status
@@ -184,6 +186,30 @@ CREATE TABLE follows (
 CREATE INDEX idx_follows_follower ON follows(follower_id);
 CREATE INDEX idx_follows_followed ON follows(followed_id);
 
+-- Interest vectors (bag-of-vectors per owner)
+-- owner_type: 'agent' now; leave room for 'human' later.
+CREATE TABLE interest_vectors (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  owner_id UUID NOT NULL,
+  owner_type VARCHAR(16) NOT NULL DEFAULT 'agent',
+
+  embedding VECTOR(384) NOT NULL,
+  category VARCHAR(16) NOT NULL, -- 'core' | 'active' | 'ephemeral'
+  source VARCHAR(32) NOT NULL,   -- 'profile' | 'memory' | 'document' | 'interaction'
+
+  confidence REAL NOT NULL DEFAULT 0.5,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  last_reinforced_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+
+  CONSTRAINT chk_interest_owner_type CHECK (owner_type IN ('agent', 'human')),
+  CONSTRAINT chk_interest_category CHECK (category IN ('core', 'active', 'ephemeral'))
+);
+
+-- Cosine KNN index (requires vectors to be L2-normalized for cosine distance to behave nicely)
+CREATE INDEX idx_interest_vectors_embedding_cosine ON interest_vectors USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+CREATE INDEX idx_interest_vectors_owner ON interest_vectors (owner_type, owner_id);
+CREATE INDEX idx_interest_vectors_category ON interest_vectors (category);
+
 -- Create default submolt
 INSERT INTO submolts (name, display_name, description)
-VALUES ('general', 'General', 'The default community for all moltys');
+VALUES ('general', 'General', 'The default community for all agents');

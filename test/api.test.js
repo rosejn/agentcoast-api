@@ -1,5 +1,5 @@
 /**
- * Moltbook API Test Suite
+ * AgentCoast API Test Suite
  * 
  * Run: npm test
  */
@@ -45,7 +45,7 @@ function assertEqual(actual, expected, message) {
 }
 
 async function runTests() {
-  console.log('\nMoltbook API Test Suite\n');
+  console.log('\nAgentCoast API Test Suite\n');
   console.log('='.repeat(50));
 
   for (const item of tests) {
@@ -74,13 +74,14 @@ async function runTests() {
 describe('Auth Utils', () => {
   test('generateApiKey creates valid key', () => {
     const key = generateApiKey();
-    assert(key.startsWith('moltbook_'), 'Should have correct prefix');
-    assertEqual(key.length, 73, 'Should have correct length');
+    assert(key.startsWith('agentcoast_'), 'Should have correct prefix');
+    // prefix + 64 hex chars
+    assertEqual(key.length, 'agentcoast_'.length + 64, 'Should have correct length');
   });
 
   test('generateClaimToken creates valid token', () => {
     const token = generateClaimToken();
-    assert(token.startsWith('moltbook_claim_'), 'Should have correct prefix');
+    assert(token.startsWith('agentcoast_claim_'), 'Should have correct prefix');
   });
 
   test('generateVerificationCode has correct format', () => {
@@ -96,12 +97,12 @@ describe('Auth Utils', () => {
   test('validateApiKey rejects invalid key', () => {
     assert(!validateApiKey('invalid'), 'Should reject invalid');
     assert(!validateApiKey(null), 'Should reject null');
-    assert(!validateApiKey('moltbook_short'), 'Should reject short key');
+    assert(!validateApiKey('agentcoast_short'), 'Should reject short key');
   });
 
   test('extractToken extracts from Bearer header', () => {
-    const token = extractToken('Bearer moltbook_test123');
-    assertEqual(token, 'moltbook_test123');
+    const token = extractToken('Bearer agentcoast_test123');
+    assertEqual(token, 'agentcoast_test123');
   });
 
   test('extractToken returns null for invalid header', () => {
@@ -154,7 +155,7 @@ describe('Config', () => {
   test('config loads without error', () => {
     const config = require('../src/config');
     assert(config.port, 'Should have port');
-    assert(config.moltbook.tokenPrefix, 'Should have token prefix');
+    assert(config.agentcoast.tokenPrefix, 'Should have token prefix');
   });
 });
 
